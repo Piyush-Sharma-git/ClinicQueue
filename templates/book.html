@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% block title %}Book Token · {{ clinic.name }} — ClinicQueue{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto px-4 py-7 sm:py-12">
+  <!-- Top Nav Bar -->
+  <div class="flex items-center justify-between gap-3 mb-4 no-print">
+    <a href="/" class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5A635F] hover:text-[#161B19]">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+      </svg>
+      ClinicQueue
+    </a>
+    <div class="flex items-center gap-2">
+      <span id="live-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-[#E4E4DF] text-[#5A635F]">
+        <span id="live-dot" class="cq-live-dot is-connected"></span>
+        <span id="live-label">Live</span>
+      </span>
+      <button
+        id="open-qr-btn"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-[#E4E4DF] hover:border-[#0F6E5D] text-[#161B19] text-xs font-semibold"
+      >
+        <svg class="w-3.5 h-3.5 text-[#0F6E5D]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+        </svg>
+        Reception QR
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Check-In Panel -->
+  <section class="cq-panel cq-checkin-panel no-print">
+    <!-- Clinic Header -->
+    <div class="cq-checkin-head border-b border-[#E4E4DF]">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-wider text-[#0F6E5D]">{{ clinic.specialty }}</p>
+          <h1 id="clinic-name" class="text-2xl font-bold tracking-tight text-[#161B19] mt-1">{{ clinic.name }}</h1>
+          <p id="doctor-name" class="text-sm font-medium text-[#5A635F] mt-0.5">{{ clinic.doctor_name }}</p>
+        </div>
+        <span
+          id="clinic-status-badge"
+          class="cq-status-pill shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase
+          {% if clinic.status == 'OPEN' %}cq-badge-open
+          {% elif clinic.status == 'PAUSED' %}cq-badge-paused
+          {% else %}cq-badge-closed{% endif %}"
+        >
+          {{ clinic.status }}
+        </span>
+      </div>
+      <p class="mt-3 text-xs text-[#5A635F] flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 shrink-0 text-[#5A635F]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span>{{ clinic.address }}</span>
+      </p>
+    </div>
+
+    <!-- Current Wait Summary Strip -->
+    <div class="cq-wait-summary grid grid-cols-3 divide-x divide-[#E4E4DF] bg-[#F2F2EE] border-b border-[#E4E4DF] text-center">
+      <div class="py-3.5 px-2">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[#5A635F]">Now Serving</div>
+        <div id="stat-current" class="font-mono-token text-2xl font-bold text-[#0F6E5D] mt-0.5">
+          {% if clinic.current_token_number %}#{{ "%02d"|format(clinic.current_token_number) }}{% else %}—{% endif %}
+        </div>
+      </div>
+      <div class="py-3.5 px-2">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[#5A635F]">Waiting</div>
+        <div id="stat-waiting" class="font-mono-token text-2xl font-bold text-[#161B19] mt-0.5">
+          {{ clinic.total_waiting }}
+        </div>
+      </div>
+      <div class="py-3.5 px-2">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[#5A635F]">Est. Wait Now</div>
+        <div id="stat-wait-mins" class="font-mono-token text-2xl font-bold text-[#161B19] mt-0.5">
+          ~{{ clinic.est_wait_mins_new_booking }}m
+        </div>
+      </div>
+    </div>
+
+    <!-- Dynamic Clinic Alert Notice (Paused / Closed) -->
+    <div id="clinic-notice" class="{% if clinic.status == 'OPEN' %}hidden{% endif %} pt-5">
+      <div
+        id="clinic-notice-box"
+        class="cq-clinic-notice {% if clinic.status == 'PAUSED' %}is-paused{% else %}is-closed{% endif %}"
+      >
+        <div id="clinic-notice-title" class="font-bold">
+          {% if clinic.status == 'PAUSED' %}
+            Doctor is on a short break{% if clinic.pause_reason %} ({{ clinic.pause_reason }}){% endif %}
+          {% elif clinic.status == 'CLOSED' %}
+            Clinic is currently closed
+          {% endif %}
+        </div>
+        <div id="clinic-notice-sub" class="text-xs mt-0.5">
+          {% if clinic.status == 'PAUSED' %}
+            You can still reserve your spot now — live tracking will resume shortly.
+          {% elif clinic.status == 'CLOSED' %}
+            Online token booking is closed until the clinic re-opens.
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Uncluttered 2-Field Booking Form -->
+    <form id="booking-form" class="cq-booking-form space-y-5" novalidate>
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-base font-bold text-[#161B19]">Join the Queue</h2>
+        <span id="avg-pace-pill" class="font-mono-token text-xs font-medium text-[#5A635F]">
+          ~{{ clinic.avg_consult_mins }} min/patient
+        </span>
+      </div>
+
+      <div>
+        <label for="patient-name" class="block text-sm font-semibold text-[#161B19] mb-1.5">
+          Patient Name <span class="text-[#B91C1C]">*</span>
+        </label>
+        <input
+          id="patient-name"
+          name="patient_name"
+          type="text"
+          required
+          autocomplete="name"
+          placeholder="e.g., Priya Sharma"
+          class="cq-input w-full px-3.5 py-3 text-base placeholder:text-[#9CA3AF]"
+        />
+        <p id="name-validation-msg" class="hidden mt-1 text-xs font-medium text-[#B91C1C]"></p>
+      </div>
+
+      <div>
+        <label for="patient-phone" class="block text-sm font-semibold text-[#161B19] mb-1.5">
+          10-Digit WhatsApp Number <span class="text-[#B91C1C]">*</span>
+        </label>
+        <div id="phone-field-wrap" class="cq-phone-field flex rounded-xl border border-[#D0D0C8] bg-white overflow-hidden focus-within:border-[#0F6E5D] focus-within:outline focus-within:outline-2 focus-within:outline-[#0F6E5D]/20">
+          <span class="inline-flex items-center px-3.5 bg-[#F2F2EE] text-[#5A635F] font-mono-token font-semibold text-sm border-r border-[#E4E4DF] select-none">
+            +91
+          </span>
+          <input
+            id="patient-phone"
+            name="phone"
+            type="tel"
+            inputmode="numeric"
+            required
+            maxlength="14"
+            autocomplete="tel"
+            placeholder="9876543210"
+            class="w-full px-3.5 py-3 text-[#161B19] placeholder:text-[#9CA3AF] focus:outline-none text-base font-mono-token"
+          />
+        </div>
+        <p id="phone-validation-msg" class="cq-validation-hint mt-1.5 text-xs">
+          Used only to send your ~25-minute turn reminder and live tracker link.
+        </p>
+      </div>
+
+      <div id="booking-error" class="hidden rounded-xl bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] px-3.5 py-2.5 text-sm font-medium"></div>
+
+      <button
+        id="book-submit-btn"
+        type="submit"
+        {% if clinic.status == 'CLOSED' %}disabled{% endif %}
+        class="cq-btn-primary w-full py-3.5 px-5 rounded-xl font-bold text-base flex items-center justify-center gap-2"
+      >
+        <span id="book-btn-text">
+          {% if clinic.status == 'CLOSED' %}Clinic Closed{% else %}Get My Token{% endif %}
+        </span>
+        <span aria-hidden="true">&rarr;</span>
+      </button>
+    </form>
+  </section>
+
+  <p class="mt-4 text-center text-xs text-[#5A635F] no-print">
+    No app download required · Instant live browser tracker
+  </p>
+</div>
+
+<!-- Printable Reception QR Modal -->
+<div
+  id="qr-modal"
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-[#161B19]/50 p-4"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="qr-modal-title"
+>
+  <div class="cq-panel max-w-md w-full overflow-hidden">
+    <div class="flex items-center justify-between px-5 py-3.5 border-b border-[#E4E4DF] no-print">
+      <h3 id="qr-modal-title" class="text-sm font-bold text-[#161B19]">Reception Desk QR Poster</h3>
+      <button
+        id="close-qr-btn"
+        type="button"
+        class="p-1.5 rounded-lg text-[#5A635F] hover:text-[#161B19] hover:bg-[#F2F2EE]"
+        aria-label="Close modal"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="printable-qr-poster" class="p-6 text-center bg-white">
+      <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#EBF4F2] text-[#0F6E5D] text-[11px] font-bold uppercase tracking-wider">
+        Scan to Check In
+      </span>
+      <h4 class="text-2xl font-bold text-[#161B19] mt-2">{{ clinic.name }}</h4>
+      <p class="text-sm font-medium text-[#5A635F]">{{ clinic.doctor_name }}</p>
+
+      <div class="my-5 p-4 bg-white border border-[#E4E4DF] rounded-xl inline-block">
+        <img
+          src="/api/clinics/{{ clinic.slug }}/qr.svg"
+          alt="QR code for {{ clinic.name }} booking"
+          class="w-48 h-48 mx-auto"
+        />
+      </div>
+
+      <p class="text-sm font-semibold text-[#161B19]">
+        Track your turn from anywhere — no app needed
+      </p>
+      <p class="text-xs font-mono-token text-[#5A635F] mt-1 break-all">{{ book_url }}</p>
+    </div>
+
+    <div class="px-5 py-3.5 bg-[#F2F2EE] border-t border-[#E4E4DF] flex flex-wrap gap-2 no-print">
+      <button
+        id="print-qr-btn"
+        type="button"
+        class="cq-btn-primary flex-1 py-2 px-4 rounded-lg text-sm font-bold inline-flex items-center justify-center gap-2"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+        </svg>
+        Print Poster
+      </button>
+      <button
+        id="copy-book-url-btn"
+        type="button"
+        data-url="{{ book_url }}"
+        class="py-2 px-3.5 rounded-lg bg-white border border-[#E4E4DF] hover:border-[#0F6E5D] text-[#161B19] text-sm font-semibold"
+      >
+        Copy Link
+      </button>
+      <a
+        href="/api/clinics/{{ clinic.slug }}/qr.svg"
+        download="{{ clinic.slug }}-qr.svg"
+        class="py-2 px-3.5 rounded-lg bg-white border border-[#E4E4DF] hover:border-[#0F6E5D] text-[#161B19] text-sm font-semibold"
+      >
+        SVG
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.INITIAL_CLINIC_STATE = {{ state | tojson }};
+  window.CLINIC_SLUG = {{ clinic.slug | tojson }};
+</script>
+<script src="/static/js/book.js"></script>
+{% endblock %}

@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Token #{{ "%02d"|format(token.token_number) }} · {{ clinic.name }} — Live Tracker{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto px-4 py-7 sm:py-12">
+  <!-- Minimal Clinic Header -->
+  <header class="flex items-center justify-between gap-3 mb-4">
+    <div class="min-w-0">
+      <h1 class="text-base font-bold text-[#161B19] truncate">{{ clinic.name }}</h1>
+      <p class="text-xs font-medium text-[#5A635F] truncate">{{ clinic.doctor_name }}</p>
+    </div>
+    <span id="live-pill" class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-[#E4E4DF] text-[#5A635F]">
+      <span id="live-dot" class="cq-live-dot is-connected"></span>
+      <span id="live-label">Live</span>
+    </span>
+  </header>
+
+  <!-- 1. Top Contextual Status Banner -->
+  <section
+    id="status-banner"
+    class="cq-tracker-banner flex items-start gap-3"
+  >
+    <div id="banner-icon" class="cq-banner-symbol" aria-hidden="true"></div>
+    <div>
+      <h2 id="banner-title" class="text-base sm:text-lg font-bold leading-snug">
+        {{ tracker.banner_title }}
+      </h2>
+      <p id="banner-subtitle" class="text-sm mt-1 leading-relaxed">
+        {{ tracker.banner_subtitle }}
+      </p>
+    </div>
+  </section>
+
+  <section class="cq-panel cq-tracker-panel">
+    <!-- Your Token vs Now Serving -->
+    <div class="cq-tracker-comparison grid grid-cols-2 divide-x divide-[#E4E4DF] border-b border-[#E4E4DF]">
+      <div class="p-5 sm:p-6">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[#5A635F]">Your Token</div>
+        <div
+          id="your-token-number"
+          class="font-mono-token text-5xl sm:text-6xl font-extrabold text-[#161B19] tracking-tight mt-1.5"
+        >
+          #{{ "%02d"|format(token.token_number) }}
+        </div>
+        <div class="mt-2.5 flex items-center gap-2 flex-wrap">
+          <span id="patient-name-label" class="text-sm font-semibold text-[#161B19]">{{ token.patient_name }}</span>
+          <span
+            id="token-status-chip"
+            class="cq-status-chip cq-badge-waiting"
+          >
+            {{ token.status }}
+          </span>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-6 bg-[#F2F2EE]/60">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[#5A635F]">Now Serving</div>
+        <div
+          id="currently-serving"
+          class="font-mono-token text-5xl sm:text-6xl font-extrabold text-[#0F6E5D] tracking-tight mt-1.5"
+        >
+          {% if clinic.current_token_number %}#{{ "%02d"|format(clinic.current_token_number) }}{% else %}—{% endif %}
+        </div>
+        <p class="mt-2.5 text-xs text-[#5A635F]">Updates automatically</p>
+      </div>
+    </div>
+
+    <!-- Patients Ahead & Estimated Wait -->
+    <div class="cq-tracker-summary grid grid-cols-2 divide-x divide-[#E4E4DF]">
+      <div class="p-4 sm:p-5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[#5A635F]">Patients Ahead</div>
+        <div id="patients-ahead" class="font-mono-token text-3xl font-bold text-[#161B19] mt-1">
+          {% if token.patients_ahead is not none %}{{ token.patients_ahead }}{% else %}—{% endif %}
+        </div>
+      </div>
+
+      <div class="p-4 sm:p-5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[#5A635F]">Est. Wait</div>
+        <div id="est-wait-mins" class="font-mono-token text-3xl font-bold text-[#161B19] mt-1">
+          {% if token.est_wait_mins is not none %}{{ token.est_wait_mins }} min{% else %}—{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="px-5 py-3.5 bg-[#F2F2EE] border-t border-[#E4E4DF] text-xs text-[#5A635F]">
+      <div class="text-xs text-[#5A635F]">
+        Pace: <strong id="avg-consult" class="font-mono-token text-[#161B19]">{{ clinic.avg_consult_mins }} min</strong>
+        · Synced <span id="last-updated" class="font-mono-token">now</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="cq-tracker-actions">
+    <p class="cq-tracker-copy">You’re in the right place. Your position refreshes automatically, so you can wait wherever you’re most comfortable.</p>
+    <div class="flex items-center gap-2 flex-wrap">
+      <button id="copy-tracker-link" type="button" class="cq-action is-primary">Copy Link</button>
+      <button
+        id="cancel-token-btn"
+        type="button"
+        class="{% if not tracker.can_cancel %}hidden{% endif %} cq-action is-danger"
+      >
+        Cancel Token
+      </button>
+      <a
+        id="rebook-link"
+        href="/book/{{ clinic.slug }}"
+        class="{% if token.status not in ['CANCELLED', 'COMPLETED'] %}hidden{% endif %} cq-btn-primary px-3.5 py-2 rounded text-xs font-bold"
+      >
+        Book Another Token
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Cancel Confirmation Modal -->
+<div
+  id="cancel-modal"
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-[#161B19]/50 p-4"
+  role="dialog"
+  aria-modal="true"
+>
+  <div class="cq-panel max-w-sm w-full p-6">
+    <h3 class="text-lg font-bold text-[#161B19]">Cancel Token #{{ "%02d"|format(token.token_number) }}?</h3>
+    <p class="mt-2 text-sm text-[#5A635F] leading-relaxed">
+      This releases your queue spot so other patients can move up. If you still need a visit later, you'll need to book a new token.
+    </p>
+    <div class="mt-5 flex items-center gap-2.5">
+      <button
+        id="cancel-modal-dismiss"
+        type="button"
+        class="flex-1 py-2.5 px-4 rounded-xl bg-[#F2F2EE] hover:bg-[#E4E4DF] text-[#161B19] text-sm font-bold"
+      >
+        Keep My Spot
+      </button>
+      <button
+        id="cancel-modal-confirm"
+        type="button"
+        class="flex-1 py-2.5 px-4 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white text-sm font-bold"
+      >
+        Yes, Cancel
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.INITIAL_TRACKER_STATE = {{ tracker | tojson }};
+  window.TRACK_TOKEN_ID = {{ token.token_id | tojson }};
+</script>
+<script src="/static/js/track.js"></script>
+{% endblock %}

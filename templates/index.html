@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}ClinicQueue — A calmer way to run the waiting room{% endblock %}
+
+{% block content %}
+<div class="cq-home-shell">
+  <header class="cq-masthead">
+    <a class="cq-wordmark" href="/" aria-label="ClinicQueue home">
+      <span class="cq-wordmark-mark" aria-hidden="true">+</span>
+      <span>ClinicQueue</span>
+    </a>
+    <span class="cq-masthead-note">A local practice desk</span>
+    {% if clinic and demo_mode %}
+    <button id="reset-demo-btn" data-clinic-slug="{{ clinic.slug }}" type="button" class="cq-text-button">
+      Reset sample queue
+    </button>
+    {% endif %}
+  </header>
+
+  {% if clinic %}
+  <main class="cq-home-grid">
+    <section class="cq-home-intro">
+      <p class="cq-eyebrow">A better rhythm for the waiting room</p>
+      <h1>Care moves at its own pace.<br><em>Your queue can keep up.</em></h1>
+      <p class="cq-home-deck">
+        ClinicQueue gives every patient a clear place in line, and gives your team more room to care.
+      </p>
+      <div class="cq-home-actions">
+        <a href="/admin/{{ clinic.slug }}" class="cq-btn-primary cq-home-primary">
+          Open the Receptionist Desk <span aria-hidden="true">→</span>
+        </a>
+        <div class="cq-home-secondary">
+          <a href="/book/{{ clinic.slug }}">Patient Booking <span aria-hidden="true">↗</span></a>
+          {% if sample_token %}
+          <a href="/track/{{ sample_token.token_id }}">Sample Tracker <span class="font-mono-token">#{{ "%02d"|format(sample_token.token_number) }}</span></a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="cq-home-note">
+        <span class="cq-note-rule" aria-hidden="true"></span>
+        <p>No app to install. Just a simple check-in and a live place in line.</p>
+      </div>
+    </section>
+
+    <aside class="cq-ledger" aria-labelledby="ledger-title">
+      <div class="cq-ledger-heading">
+        <div>
+          <p class="cq-eyebrow">Live clinic ledger</p>
+          <h2 id="ledger-title">{{ clinic.name }}</h2>
+        </div>
+        <span class="cq-status-pill {% if clinic.status == 'OPEN' %}cq-badge-open{% elif clinic.status == 'PAUSED' %}cq-badge-paused{% else %}cq-badge-closed{% endif %}">
+          <span class="cq-status-dot" aria-hidden="true"></span>{{ clinic.status }}
+        </span>
+      </div>
+      <p class="cq-ledger-doctor">{{ clinic.doctor_name }} <span>·</span> {{ clinic.specialty }}</p>
+      <dl class="cq-ledger-list">
+        <div><dt>Now serving</dt><dd class="font-mono-token cq-ledger-token">{% if clinic.current_token_number %}#{{ "%02d"|format(clinic.current_token_number) }}{% else %}—{% endif %}</dd></div>
+        <div><dt>Waiting</dt><dd class="font-mono-token">{{ clinic.total_waiting }}</dd></div>
+        <div><dt>Average pace</dt><dd class="font-mono-token">{{ clinic.avg_consult_mins }}<small> min / patient</small></dd></div>
+      </dl>
+      {% if active_token %}
+      <a class="cq-ledger-current" href="/track/{{ active_token.token_id }}">
+        <span>In consultation</span>
+        <strong><span class="font-mono-token">#{{ "%02d"|format(active_token.token_number) }}</span> {{ active_token.patient_name }}</strong>
+        <span aria-hidden="true">↗</span>
+      </a>
+      {% endif %}
+    </aside>
+  </main>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const resetBtn = document.getElementById("reset-demo-btn");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", async () => {
+      const slug = resetBtn.dataset.clinicSlug;
+      if (!confirm("Reset Sharma Health Clinic back to the initial 6 sample patients (#1–#6)?")) return;
+      resetBtn.disabled = true;
+      try {
+        await window.ClinicQueue.apiJson(`/api/clinics/${slug}/reset-demo`, { method: "POST" });
+        window.ClinicQueue.showToast("Demo clinic reset to #1–#6.", "success");
+        setTimeout(() => window.location.reload(), 450);
+      } catch (err) {
+        window.ClinicQueue.showToast(err.message, "error");
+        resetBtn.disabled = false;
+      }
+    });
+  }
+</script>
+{% endblock %}

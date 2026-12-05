@@ -1,0 +1,379 @@
+{% extends "base.html" %}
+{% block title %}Receptionist Desk · {{ clinic.name }} — ClinicQueue{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-[#F7F7F4] pb-12">
+  <!-- Crisp Sticky Header (no blur, 1px hairline border) -->
+  <header class="sticky top-0 z-30 bg-white border-b border-[#E4E4DF]">
+    <div class="cq-admin-header-inner py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <a
+          href="/"
+          class="p-2 rounded-lg bg-[#F2F2EE] hover:bg-[#E4E4DF] text-[#5A635F] hover:text-[#161B19] shrink-0"
+          title="Back to ClinicQueue"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </a>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold text-[#161B19] truncate">{{ clinic.name }}</h1>
+            <span
+              id="admin-status-badge"
+              class="cq-status-pill"
+            >
+              {{ clinic.status }}
+            </span>
+            <span id="live-pill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F2F2EE] border border-[#E4E4DF] text-[#5A635F]">
+              <span id="live-dot" class="cq-live-dot is-connected"></span>
+              <span id="live-label">Live</span>
+            </span>
+          </div>
+          <p class="text-xs text-[#5A635F] truncate">
+            {{ clinic.doctor_name }} · Rolling EMA:
+            <strong id="header-avg-mins" class="font-mono-token text-[#161B19]">~{{ clinic.avg_consult_mins }} min/patient</strong>
+          </p>
+        </div>
+      </div>
+
+      <!-- Operational Controls -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button
+          id="pause-resume-btn"
+          type="button"
+          class="cq-control-button"
+        >
+          Pause Queue
+        </button>
+
+        <button
+          id="open-close-btn"
+          type="button"
+          class="cq-control-button cq-control-neutral"
+        >
+          Close Clinic
+        </button>
+
+        <a
+          href="/book/{{ clinic.slug }}"
+          target="_blank"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white border border-[#E4E4DF] hover:border-[#0F6E5D] text-[#161B19] hidden sm:inline-flex items-center gap-1.5"
+        >
+          Booking Page
+          <span class="text-[#5A635F]" aria-hidden="true">&nearr;</span>
+        </a>
+
+        <button
+          id="toggle-logs-btn"
+          type="button"
+          class="cq-control-button cq-control-dark inline-flex items-center gap-2"
+        >
+          <span>Sent WhatsApp Alerts Log</span>
+          <span
+            id="logs-count-badge"
+            class="px-1.5 py-0.5 rounded bg-[#0F6E5D] text-white font-mono-token text-[11px] font-bold"
+          >
+            0
+          </span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="cq-admin-layout space-y-5">
+    <!-- Pause Alert Strip -->
+    <div id="admin-pause-banner" class="hidden rounded-xl p-4 bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div id="admin-pause-title" class="font-bold text-sm">Queue Paused</div>
+        <div id="admin-pause-sub" class="text-xs opacity-90">Patients currently see the break notice on their live tracker.</div>
+      </div>
+      <button
+        id="banner-resume-btn"
+        type="button"
+        class="px-3.5 py-1.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-bold"
+      >
+        Resume Queue
+      </button>
+    </div>
+
+    <!-- Operational Deck: Consultation Control + Quick Walk-In -->
+    <section class="cq-admin-deck grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Left: Now Serving + Primary Next Patient Button (7 cols) -->
+      <div class="lg:col-span-7 cq-panel cq-consultation-panel p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#E4E4DF]">
+            <span class="text-xs font-bold uppercase tracking-wider text-[#0F6E5D]">Now In Consultation</span>
+            <div class="flex items-center gap-4 text-xs text-[#5A635F]">
+              <span>Waiting: <strong id="kpi-waiting" class="font-mono-token text-[#161B19]">0</strong></span>
+              <span>Completed: <strong id="kpi-completed" class="font-mono-token text-[#161B19]">0</strong></span>
+              <span>Avg: <strong id="kpi-avg-mins" class="font-mono-token text-[#161B19]">~{{ clinic.avg_consult_mins }}m</strong></span>
+            </div>
+          </div>
+
+          <div id="now-serving-card" class="py-4 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4 min-w-0">
+              <div
+                id="now-serving-token"
+                class="cq-consultation-token font-mono-token text-4xl font-extrabold text-[#0F6E5D] bg-[#EBF4F2] border border-[#C5DFDA] rounded-xl px-4 py-2.5 min-w-[90px] text-center shrink-0"
+              >
+                —
+              </div>
+              <div class="min-w-0">
+                <div id="now-serving-name" class="cq-consultation-name text-xl font-bold text-[#161B19] truncate">
+                  No active patient
+                </div>
+                <div id="now-serving-meta" class="text-xs text-[#5A635F] mt-0.5">
+                  Click "Call Next Patient" below to start the next consultation.
+                </div>
+              </div>
+            </div>
+
+            <div class="text-right shrink-0 pl-4 border-l border-[#E4E4DF]">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#5A635F]">Elapsed</div>
+              <div id="now-serving-elapsed" class="cq-consultation-elapsed font-mono-token text-2xl font-bold text-[#161B19] mt-0.5">
+                00:00
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary Action Bar -->
+        <div class="pt-3 border-t border-[#E4E4DF] flex flex-col sm:flex-row items-stretch gap-2.5">
+          <button
+            id="next-patient-btn"
+            type="button"
+            class="cq-btn-primary cq-call-next flex-1 py-3.5 px-5 rounded-xl font-bold text-base flex items-center justify-center gap-2"
+          >
+            <span id="next-patient-label">Call Next Patient</span>
+            <span aria-hidden="true">&rarr;</span>
+          </button>
+
+          <button
+            id="hold-current-btn"
+            type="button"
+            class="sm:w-auto py-3 px-4 rounded-xl bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FDE68A] text-[#B45309] font-bold text-sm disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Mark Absent (Hold)
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Compact Quick Walk-In Entry + Instant Link Share (5 cols) -->
+      <div class="lg:col-span-5 cq-panel cq-walkin-panel p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#E4E4DF]">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-[#161B19]">Quick Walk-In Entry</h2>
+            <span class="text-[11px] font-medium text-[#5A635F]">Phone optional</span>
+          </div>
+
+          <form id="walkin-form" class="mt-4 space-y-2.5">
+            <input
+              id="walkin-name"
+              type="text"
+              required
+              placeholder="Patient Name (e.g., Suresh Gupta)"
+              class="cq-input w-full px-3.5 py-2.5 text-sm placeholder:text-[#9CA3AF]"
+            />
+            <div class="flex gap-2">
+              <input
+                id="walkin-phone"
+                type="tel"
+                inputmode="numeric"
+                maxlength="14"
+                placeholder="10-digit Phone (optional)"
+                class="cq-input flex-1 px-3.5 py-2.5 text-sm font-mono-token placeholder:text-[#9CA3AF]"
+              />
+              <button
+                id="walkin-submit-btn"
+                type="submit"
+                class="px-4 py-2.5 rounded-xl bg-[#161B19] hover:bg-[#2A3330] text-white text-sm font-bold shrink-0"
+              >
+                + Add Walk-In
+              </button>
+            </div>
+            <div id="walkin-error" class="hidden text-xs font-semibold text-[#B91C1C]"></div>
+          </form>
+        </div>
+
+        <!-- Instant 1-Click Share Bar -->
+        <div id="walkin-share-box" class="cq-admin-share mt-4 pt-3.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="min-w-0">
+              <div id="share-box-kicker" class="text-[11px] font-bold uppercase tracking-wider text-[#5A635F]">Quick Share Link</div>
+              <div id="share-box-label" class="text-xs font-semibold text-[#161B19] truncate">
+                Booking link for phone callers
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                id="copy-share-link-btn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-[#EBF4F2] hover:bg-[#D5EBE6] border border-[#C5DFDA] text-[#0F6E5D] text-xs font-bold"
+              >
+                Copy / Share WhatsApp Link
+              </button>
+              <a
+                id="open-wa-share-btn"
+                href="#"
+                target="_blank"
+                rel="noopener"
+                class="px-2.5 py-1.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold"
+                title="Open WhatsApp"
+              >
+                WA
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Absent / Held Patients Strip -->
+    <section id="held-strip" class="cq-held-strip hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="text-sm font-bold text-[#B45309]">
+          Absent / Held Patients (<span id="held-strip-count" class="font-mono-token">0</span>)
+        </div>
+        <span class="text-xs font-medium text-[#B45309]">
+          Re-inserting places late arrivals at <strong>Current Token + 2</strong>
+        </span>
+      </div>
+      <div id="held-strip-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- Scannable Live Queue List -->
+    <section class="cq-queue-section">
+      <div class="px-5 py-3.5 border-b border-[#E4E4DF] flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 flex-wrap" id="queue-tabs">
+          <button data-tab="active" class="queue-tab is-active">
+            Active (<span id="tab-count-active" class="font-mono-token">0</span>)
+          </button>
+          <button data-tab="WAITING" class="queue-tab">
+            Waiting (<span id="tab-count-waiting" class="font-mono-token">0</span>)
+          </button>
+          <button data-tab="HELD" class="queue-tab">
+            Held (<span id="tab-count-held" class="font-mono-token">0</span>)
+          </button>
+          <button data-tab="done" class="queue-tab">
+            Completed (<span id="tab-count-done" class="font-mono-token">0</span>)
+          </button>
+          <button data-tab="all" class="queue-tab">
+            All (<span id="tab-count-all" class="font-mono-token">0</span>)
+          </button>
+        </div>
+
+        {% if demo_mode %}
+        <button
+          id="admin-reset-demo-btn"
+          type="button"
+          class="text-xs font-medium text-[#5A635F] hover:text-[#161B19] underline underline-offset-2"
+        >
+          Reset Demo
+        </button>
+        {% endif %}
+      </div>
+
+      <div id="queue-list"></div>
+    </section>
+  </div>
+</div>
+
+<!-- Pause Queue Modal -->
+<div
+  id="pause-modal"
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-[#161B19]/50 p-4"
+  role="dialog"
+  aria-modal="true"
+>
+  <div class="cq-panel max-w-md w-full p-6">
+    <h3 class="text-lg font-bold text-[#161B19]">Pause Queue</h3>
+    <p class="text-xs text-[#5A635F] mt-1">
+      Patients watching their live tracker will immediately see this break notice.
+    </p>
+
+    <div class="mt-4 flex flex-wrap gap-2">
+      <button type="button" data-reason="Doctor Break" class="pause-preset px-3 py-1.5 rounded-lg bg-[#F2F2EE] hover:bg-[#FEF3C7] text-xs font-semibold text-[#161B19]">
+        Doctor Break
+      </button>
+      <button type="button" data-reason="Emergency Case" class="pause-preset px-3 py-1.5 rounded-lg bg-[#F2F2EE] hover:bg-[#FEF3C7] text-xs font-semibold text-[#161B19]">
+        Emergency Case
+      </button>
+      <button type="button" data-reason="Lunch Break" class="pause-preset px-3 py-1.5 rounded-lg bg-[#F2F2EE] hover:bg-[#FEF3C7] text-xs font-semibold text-[#161B19]">
+        Lunch Break
+      </button>
+    </div>
+
+    <div class="mt-3">
+      <label for="pause-reason-input" class="block text-xs font-bold text-[#161B19] mb-1">Reason (optional)</label>
+      <input
+        id="pause-reason-input"
+        type="text"
+        placeholder="e.g., Doctor Break (10 mins)"
+        class="cq-input w-full px-3.5 py-2.5 text-sm"
+      />
+    </div>
+
+    <div class="mt-5 flex items-center gap-2.5">
+      <button
+        id="pause-cancel-btn"
+        type="button"
+        class="flex-1 py-2.5 rounded-xl bg-[#F2F2EE] hover:bg-[#E4E4DF] text-[#161B19] text-sm font-bold"
+      >
+        Cancel
+      </button>
+      <button
+        id="pause-confirm-btn"
+        type="button"
+        class="flex-1 py-2.5 rounded-xl bg-[#B45309] hover:bg-[#92400E] text-white text-sm font-bold"
+      >
+        Pause Queue
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Sent WhatsApp Alerts Log Slide-Over Drawer -->
+<div
+  id="logs-drawer-backdrop"
+  class="fixed inset-0 z-50 hidden bg-[#161B19]/45"
+>
+  <aside
+    id="logs-drawer"
+    class="ml-auto h-full w-full max-w-md bg-white border-l border-[#E4E4DF] flex flex-col"
+  >
+    <div class="px-5 py-4 border-b border-[#E4E4DF] flex items-center justify-between gap-3 bg-[#161B19] text-white">
+      <div>
+        <h3 class="text-base font-bold flex items-center gap-2">
+          <span class="h-2 w-2 rounded-full bg-[#15803D]"></span>
+          Sent WhatsApp Alerts Log
+        </h3>
+        <p class="text-[11px] text-white/70 mt-0.5">
+          Mock logger + webhook-ready payload feed (~25m reminders &amp; confirmations)
+        </p>
+      </div>
+      <button
+        id="close-logs-btn"
+        type="button"
+        class="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10"
+        aria-label="Close drawer"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="logs-list" class="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F7F7F4]"></div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.INITIAL_CLINIC_STATE = {{ state | tojson }};
+  window.CLINIC_SLUG = {{ clinic.slug | tojson }};
+  window.CLINIC_BOOK_URL = {{ book_url | tojson }};
+</script>
+<script src="/static/js/admin.js"></script>
+{% endblock %}
